@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Draw of the Dungeon: Mini</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0d0b12;color:#f4e9d8;font-family:Georgia,'Times New Roman',serif;overflow:hidden;user-select:none}
+  #app{display:flex;flex-direction:column;height:100%;padding:10px;gap:8px;max-width:520px;margin:0 auto}
+  h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;text-align:center;color:#c9a227;margin:2px 0 0;font-weight:normal}
+  .foe{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+  .foe svg{width:120px;height:120px;transition:transform .12s ease}
+  .hit{transform:translateX(-8px) scale(.94);filter:brightness(2)}
+  .hp{width:70%;height:12px;background:#241d2e;border:1px solid #3d3350;border-radius:8px;overflow:hidden;margin-top:8px}
+  .hp i{display:block;height:100%;background:linear-gradient(90deg,#a3272b,#e8505b);width:100%;transition:width .25s ease}
+  .stat{font-size:12px;letter-spacing:.08em;color:#9a8fae;margin-top:6px}
+  .float{position:absolute;top:22%;font-size:26px;font-weight:bold;color:#ffd75e;animation:up .7s ease forwards;pointer-events:none;text-shadow:0 2px 0 #000}
+  @keyframes up{to{transform:translateY(-46px);opacity:0}}
+  .log{min-height:34px;text-align:center;font-size:12px;color:#b9aecb;font-style:italic}
+  .player{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#d8cff0}
+  .shield{color:#6fc6ff}
+  .hand{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .card{background:linear-gradient(160deg,#241c33,#171225);border:1px solid #4a3d66;border-radius:10px;padding:10px 4px;text-align:center;cursor:pointer;transition:transform .1s,border-color .1s,opacity .15s}
+  .card:active{transform:translateY(2px) scale(.97)}
+  .card .n{font-size:13px;color:#f4e9d8;margin-bottom:4px}
+  .card .d{font-size:20px;color:#ffd75e}
+  .card .c{font-size:9px;letter-spacing:.1em;color:#8c81a6;margin-top:3px;text-transform:uppercase}
+  .card.off{opacity:.32;pointer-events:none}
+  .card.guard .d{color:#6fc6ff}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .end{flex:1;background:#c9a227;color:#1b1424;border:none;border-radius:10px;padding:12px;font-family:inherit;font-size:14px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+  .end:active{transform:translateY(1px)}
+  .over{position:absolute;inset:0;background:rgba(8,6,12,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;z-index:5;padding:20px}
+  .over h2{margin:0;font-size:26px;color:#e8505b;letter-spacing:.1em;text-transform:uppercase}
+  .over.win h2{color:#5fe08a}
+  .over p{margin:0;color:#b9aecb;font-size:13px}
+  .over button{background:#c9a227;color:#1b1424;border:none;border-radius:10px;padding:12px 26px;font-family:inherit;font-size:14px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>The Draw of the Dungeon</h1>
+  <div class="foe">
+    <svg viewBox="0 0 100 100" id="skull">
+      <path d="M50 8c-19 0-31 13-31 31 0 10 4 17 10 22v13c0 5 4 8 8 8h26c4 0 8-3 8-8V61c6-5 10-12 10-22C81 21 69 8 50 8z" fill="#e9e3cf" stroke="#2b2438" stroke-width="3"/>
+      <ellipse cx="39" cy="42" rx="8" ry="10" fill="#1a1426"/>
+      <ellipse cx="61" cy="42" rx="8" ry="10" fill="#1a1426"/>
+      <circle cx="41" cy="44" r="2.4" fill="#e8505b"/>
+      <circle cx="59" cy="44" r="2.4" fill="#e8505b"/>
+      <path d="M50 52l-4 9h8z" fill="#1a1426"/>
+      <path d="M38 74v9M45 74v9M52 74v9M59 74v9" stroke="#1a1426" stroke-width="3"/>
+    </svg>
+    <div class="hp"><i id="foeHp"></i></div>
+    <div class="stat">SKELETON <span id="foeNum">40/40</span></div>
+  </div>
+  <div class="log" id="log">Your turn. Play cards, then end it.</div>
+  <div class="player">
+    <span>YOU <span id="hpNum">50/50</span></span>
+    <span class="shield" id="sh">Shield 0</span>
+    <span>Energy <b id="en">3</b></span>
+  </div>
+  <div class="hand" id="hand"></div>
+  <div class="row">
+    <button class="end" id="end">End Turn</button>
+  </div>
+</div>
+<div class="over hide" id="over">
+  <h2 id="overTitle">You Fell</h2>
+  <p id="overText"></p>
+  <button id="again">Fight Again</button>
+</div>
+<script>
+(function(){
+  var S = { php:50, sh:0, en:3, fhp:40, fmax:40, turn:0, over:false, busy:false };
+  var el = function(id){ return document.getElementById(id); };
+  var logEl = el('log'), handEl = el('hand'), foeEl = el('skull');
+  var CARDS = [
+    {n:'Strike', d:6, cost:1, cls:''},
+    {n:'Fireball', d:10, cost:2, cls:''},
+    {n:'Guard', d:5, cost:1, cls:'guard'}
+  ];
+  function say(t){ logEl.textContent = t; }
+  function draw(){
+    el('hpNum').textContent = S.php + '/50';
+    el('foeNum').textContent = S.fhp + '/' + S.fmax;
+    el('foeHp').style.width = Math.max(0, S.fhp / S.fmax * 100) + '%';
+    el('sh').textContent = 'Shield ' + S.sh;
+    el('en').textContent = S.en;
+    handEl.innerHTML = '';
+    CARDS.forEach(function(c, i){
+      var b = document.createElement('div');
+      b.className = 'card ' + c.cls + (S.en < c.cost || S.over || S.busy ? ' off' : '');
+      b.innerHTML = '<div class="n">' + c.n + '</div><div class="d">' + (c.cls === 'guard' ? '🛡' : '-') + c.d + '</div><div class="c">cost ' + c.cost + '</div>';
+      b.onclick = function(){ play(i); };
+      handEl.appendChild(b);
+    });
+  }
+  function floatText(txt){
+    var f = document.createElement('div');
+    f.className = 'float'; f.textContent = txt;
+    foeEl.appendChild(f);
+    setTimeout(function(){ f.remove(); }, 700);
+  }
+  function play(i){
+    if (S.over || S.busy) return;
+    var c = CARDS[i];
+    if (S.en < c.cost) return;
+    S.en -= c.cost;
+    if (c.cls === 'guard'){
+      S.sh += c.d;
+      say('You raise your guard. Shield +' + c.d + '.');
+    } else {
+      S.fhp -= c.d;
+      foeEl.classList.add('hit');
+      floatText('-' + c.d);
+      say(c.n + ' hits for ' + c.d + '.');
+      setTimeout(function(){ foeEl.classList.remove('hit'); }, 120);
+    }
+    draw();
+    if (S.fhp <= 0) return win();
+  }
+  function endTurn(){
+    if (S.over || S.busy) return;
+    S.busy = true;
+    S.turn++;
+    var dmg = 6 + Math.floor(Math.random() * 5) + S.turn;
+    var blocked = Math.min(S.sh, dmg);
+    S.sh -= blocked;
+    var real = dmg - blocked;
+    S.php -= real;
+    draw();
+    say('The skeleton swings for ' + dmg + (blocked ? ', you block ' + blocked : '') + '.');
+    setTimeout(function(){
+      if (S.php <= 0) return lose();
+      S.en = 3; S.sh = 0; S.busy = false;
+      draw();
+      say('Your turn. Play cards, then end it.');
+    }, 650);
+  }
+  function win(){
+    S.over = true; draw();
+    el('overTitle').textContent = 'Victory';
+    el('overText').textContent = 'The skeleton crumbles. You won in ' + (S.turn + 1) + ' turns.';
+    el('over').classList.remove('hide');
+    el('over').classList.add('win');
+  }
+  function lose(){
+    S.over = true; draw();
+    el('overTitle').textContent = 'You Fell';
+    el('overText').textContent = 'The skeleton got you on turn ' + S.turn + '.';
+    el('over').classList.remove('hide');
+  }
+  el('end').onclick = endTurn;
+  el('again').onclick = function(){
+    S = { php:50, sh:0, en:3, fhp:40, fmax:40, turn:0, over:false, busy:false };
+    el('over').classList.add('hide');
+    el('over').classList.remove('win');
+    draw();
+    say('Your turn. Play cards, then end it.');
+  };
+  draw();
+})();
+</script>
+</body>
+</html>
